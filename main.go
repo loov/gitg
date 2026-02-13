@@ -6,10 +6,13 @@ import (
 	"os"
 
 	"gioui.org/app"
+	"gioui.org/font"
 	"gioui.org/font/gofont"
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+
+	"loov.dev/gitg/font/cascadiacode"
 )
 
 func main() {
@@ -25,8 +28,12 @@ func main() {
 		*dir = wd
 	}
 
+	fonts := gofont.Collection()
+	fonts = append(fonts, cascadiacode.Collection()...)
+
 	th := material.NewTheme()
-	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+	th.Shaper = text.NewShaper(text.WithCollection(fonts))
+	th.Face = font.Typeface("Cascadia Code")
 	th.TextSize = unit.Sp(*textSize)
 
 	ui := NewUI(th, *dir)

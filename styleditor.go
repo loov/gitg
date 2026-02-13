@@ -270,7 +270,7 @@ func (e *StyledEditor) LayoutLine(th *material.Theme, gtx layout.Context, index,
 		label := material.Body1(th, line.Text)
 		label.Color = line.Foreground
 		label.MaxLines = 1
-		label.Font = font.Font{Typeface: "Go Mono,monospace"}
+		label.Font = font.Font{Typeface: th.Face}
 		if line.Bold {
 			label.Font.Weight = font.Bold
 		}
@@ -287,7 +287,7 @@ func MeasureCharWidth(th *material.Theme, gtx layout.Context) int {
 	gtx2.Constraints.Max = image.Pt(maxLineWidth, maxLineWidth)
 	dims := widget.Label{MaxLines: 1}.Layout(
 		gtx2, th.Shaper,
-		font.Font{Typeface: "Go Mono,monospace"},
+		font.Font{Typeface: th.Face},
 		th.TextSize, "M",
 		op.CallOp{},
 	)

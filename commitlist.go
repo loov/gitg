@@ -128,7 +128,7 @@ func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 		return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{
 				Axis:      layout.Horizontal,
-				Alignment: layout.Middle,
+				Alignment: layout.Baseline,
 			}.Layout(gtx,
 				// Short hash.
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -139,7 +139,7 @@ func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 					label.Color = style.Foreground
 					label.MaxLines = 1
 					label.TextSize = th.TextSize * 8 / 10
-					label.Font = font.Font{Typeface: "Go Mono,monospace"}
+					label.Font = font.Font{Typeface: th.Face}
 					return label.Layout(gtx)
 				}),
 				// Subject (fills remaining space, pushing right-aligned items).
