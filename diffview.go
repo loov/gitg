@@ -18,6 +18,8 @@ import (
 )
 
 var (
+	commitColor     = color.NRGBA{R: 0xBB, G: 0x88, B: 0x00, A: 0xFF} // yellow/gold
+	commitMetaColor = color.NRGBA{R: 0x55, G: 0x55, B: 0x55, A: 0xFF} // gray
 	diffAddColor    = color.NRGBA{R: 0x22, G: 0x8B, B: 0x22, A: 0xFF} // green
 	diffRemoveColor = color.NRGBA{R: 0xCC, G: 0x33, B: 0x33, A: 0xFF} // red
 	diffHunkColor   = color.NRGBA{R: 0x00, G: 0xAA, B: 0xBB, A: 0xFF} // cyan
@@ -64,9 +66,13 @@ func (dv *DiffView) SetDiff(diff string) {
 	} else {
 		raw := strings.Split(diff, "\n")
 		lines := make([]StyledLine, len(raw))
+		inDiff := false
 		for i, orig := range raw {
 			display := expandTabs(orig, 4)
-			fg, bg, bold := diffLineStyle(display)
+			if strings.HasPrefix(display, "diff --git") {
+				inDiff = true
+			}
+			fg, bg, bold := diffLineStyle(display, inDiff)
 			lines[i] = StyledLine{
 				Text:         display,
 				OriginalText: orig,
@@ -262,8 +268,16 @@ func (dv *DiffView) layoutFileList(th *material.Theme, gtx layout.Context) layou
 		})
 }
 
-func diffLineStyle(line string) (fg, bg color.NRGBA, bold bool) {
+func diffLineStyle(line string, inDiff bool) (fg, bg color.NRGBA, bold bool) {
 	switch {
+	case strings.HasPrefix(line, "commit "):
+		return commitColor, color.NRGBA{}, true
+	case !inDiff && (strings.HasPrefix(line, "Author:") ||
+		strings.HasPrefix(line, "AuthorDate:") ||
+		strings.HasPrefix(line, "Commit:") ||
+		strings.HasPrefix(line, "CommitDate:") ||
+		strings.HasPrefix(line, "Merge:")):
+		return commitMetaColor, color.NRGBA{}, false
 	case strings.HasPrefix(line, "diff --git"):
 		return diffHeaderColor, color.NRGBA{}, true
 	case strings.HasPrefix(line, "index "),
@@ -276,9 +290,9 @@ func diffLineStyle(line string) (fg, bg color.NRGBA, bold bool) {
 		return diffHeaderColor, color.NRGBA{}, false
 	case strings.HasPrefix(line, "@@"):
 		return diffHunkColor, color.NRGBA{}, false
-	case strings.HasPrefix(line, "+"):
+	case inDiff && strings.HasPrefix(line, "+"):
 		return diffAddColor, diffAddBg, false
-	case strings.HasPrefix(line, "-"):
+	case inDiff && strings.HasPrefix(line, "-"):
 		return diffRemoveColor, diffRemoveBg, false
 	default:
 		return diffNormalColor, color.NRGBA{}, false

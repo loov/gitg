@@ -111,13 +111,13 @@ func SearchCommits(dir, query string) ([]Commit, error) {
 	return parseCommits(out)
 }
 
-// LoadDiff returns the diff for a single commit.
+// LoadDiff returns the full commit info and diff for a single commit.
 func LoadDiff(dir, hash string) (string, error) {
-	cmd := exec.Command("git", "diff-tree", "-r", "-p", "--root", hash)
+	cmd := exec.Command("git", "show", "--format=fuller", "--root", hash)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("git diff-tree: %w", err)
+		return "", fmt.Errorf("git show: %w", err)
 	}
 	return string(out), nil
 }
