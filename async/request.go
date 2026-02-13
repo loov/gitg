@@ -19,7 +19,8 @@ type Request[Out any] struct {
 	result  Out
 	err     error
 	changed bool
-	loading bool
+	pending bool
+	loaded  bool
 }
 
 // NewRequest creates a Request that invalidates w when results arrive.
@@ -27,20 +28,21 @@ func NewRequest[Out any](w *app.Window) *Request[Out] {
 	return &Request[Out]{w: w}
 }
 
-// Do cancels any previous in-flight work and starts fn in a new goroutine.
+// Go cancels any previous in-flight work and starts fn in a new goroutine.
 // The function receives a context that is cancelled when a newer request
 // supersedes this one. Stale results are discarded.
-func (r *Request[Out]) Do(fn func(context.Context) (Out, error)) {
+func (r *Request[Out]) Go(fn func(context.Context) (Out, error)) {
 	r.mu.Lock()
 	if r.cancel != nil {
 		r.cancel()
 	}
 	r.seq++
 	seq := r.seq
-	r.loading = true
+	r.pending = true
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	r.mu.Unlock()
+	r.w.Invalidate()
 
 	go func() {
 		out, err := fn(ctx)
@@ -51,12 +53,27 @@ func (r *Request[Out]) Do(fn func(context.Context) (Out, error)) {
 		if r.seq != seq {
 			return // stale
 		}
-		r.loading = false
+		r.pending = false
+		r.loaded = true
 		r.result = out
 		r.err = err
 		r.changed = true
 		r.w.Invalidate()
 	}()
+}
+
+// Activity reports the current state of the request.
+func (r *Request[Out]) Activity() Activity {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var a Activity
+	if r.pending {
+		a |= Pending
+	}
+	if r.loaded {
+		a |= Loaded
+	}
+	return a
 }
 
 // Changes returns an iterator that yields 0 or 1 results.
@@ -73,11 +90,4 @@ func (r *Request[Out]) Changes() iter.Seq2[Out, error] {
 		r.mu.Unlock()
 		yield(val, err)
 	}
-}
-
-// Loading reports whether a request is currently in flight.
-func (r *Request[Out]) Loading() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.loading
 }

@@ -14,6 +14,8 @@ type Value[T any] struct {
 	mu      sync.Mutex
 	value   T
 	changed bool
+	pending int
+	loaded  bool
 }
 
 // NewValue creates a Value that invalidates w on updates.
@@ -26,15 +28,42 @@ func (v *Value[T]) Set(val T) {
 	v.mu.Lock()
 	v.value = val
 	v.changed = true
+	v.loaded = true
 	v.mu.Unlock()
 	v.w.Invalidate()
 }
 
-// Do runs fn in a new goroutine and stores the result.
-func (v *Value[T]) Do(fn func() T) {
+// Go runs fn in a new goroutine and stores the result.
+func (v *Value[T]) Go(fn func() T) {
+	v.mu.Lock()
+	v.pending++
+	v.mu.Unlock()
+	v.w.Invalidate()
+
 	go func() {
-		v.Set(fn())
+		val := fn()
+		v.mu.Lock()
+		v.value = val
+		v.changed = true
+		v.loaded = true
+		v.pending--
+		v.mu.Unlock()
+		v.w.Invalidate()
 	}()
+}
+
+// Activity reports the current state of the value.
+func (v *Value[T]) Activity() Activity {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var a Activity
+	if v.pending > 0 {
+		a |= Pending
+	}
+	if v.loaded {
+		a |= Loaded
+	}
+	return a
 }
 
 // Changes returns an iterator that yields 0 or 1 values.

@@ -54,7 +54,7 @@ func NewUI(th *Theme, dir string, w *app.Window) *UI {
 func (ui *UI) Run(w *app.Window) error {
 	var ops op.Ops
 
-	ui.commits.Do(func() []Commit {
+	ui.commits.Go(func() []Commit {
 		commits, err := LoadCommits(ui.Dir)
 		if err != nil {
 			return nil
@@ -105,7 +105,7 @@ func (ui *UI) loadSelectedDiff() {
 	}
 	hash := sel.Hash
 	dir := ui.Dir
-	ui.diff.Do(func(ctx context.Context) (string, error) {
+	ui.diff.Go(func(ctx context.Context) (string, error) {
 		return LoadDiff(ctx, dir, hash)
 	})
 }
@@ -164,7 +164,7 @@ func (ui *UI) Layout(gtx layout.Context) {
 			}
 		} else {
 			dir := ui.Dir
-			ui.search.Do(func(ctx context.Context) ([]Commit, error) {
+			ui.search.Go(func(ctx context.Context) ([]Commit, error) {
 				return SearchCommits(ctx, dir, query)
 			})
 		}
