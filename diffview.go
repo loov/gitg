@@ -5,9 +5,9 @@ import (
 	"image/color"
 	"strings"
 
-	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -38,10 +38,8 @@ type DiffFile struct {
 
 // DiffView displays a diff with colored, selectable lines and a file list.
 type DiffView struct {
-	lines       []string
-	selectables []widget.Selectable
-	list        widget.List
-
+	editor   StyledEditor
+	list     widget.List
 	files    []DiffFile
 	fileList SelectList
 }
@@ -58,20 +56,27 @@ func NewDiffView(th *material.Theme) DiffView {
 	}
 }
 
-// SetDiff parses the diff text into lines with tab expansion.
+// SetDiff parses the diff text into styled lines with tab expansion.
 func (dv *DiffView) SetDiff(diff string) {
 	if diff == "" {
-		dv.lines = nil
-		dv.selectables = nil
+		dv.editor.SetLines(nil)
 		dv.files = nil
 	} else {
 		raw := strings.Split(diff, "\n")
-		dv.lines = make([]string, len(raw))
-		for i, line := range raw {
-			dv.lines[i] = expandTabs(line, 4)
+		lines := make([]StyledLine, len(raw))
+		for i, orig := range raw {
+			display := expandTabs(orig, 4)
+			fg, bg, bold := diffLineStyle(display)
+			lines[i] = StyledLine{
+				Text:         display,
+				OriginalText: orig,
+				Foreground:   fg,
+				Background:   bg,
+				Bold:         bold,
+			}
 		}
-		dv.selectables = make([]widget.Selectable, len(dv.lines))
-		dv.files = parseDiffFiles(dv.lines)
+		dv.editor.SetLines(lines)
+		dv.files = parseDiffFiles(lines)
 	}
 	dv.list.Position = layout.Position{}
 	dv.fileList.Selected = -1
@@ -98,14 +103,13 @@ func expandTabs(s string, tabWidth int) string {
 	return buf.String()
 }
 
-func parseDiffFiles(lines []string) []DiffFile {
+func parseDiffFiles(lines []StyledLine) []DiffFile {
 	var files []DiffFile
 	for i, line := range lines {
-		if strings.HasPrefix(line, "diff --git ") {
-			// "diff --git a/foo.go b/foo.go" -> "foo.go"
-			name := line
-			if idx := strings.Index(line, " b/"); idx >= 0 {
-				name = line[idx+3:]
+		if strings.HasPrefix(line.Text, "diff --git ") {
+			name := line.Text
+			if idx := strings.Index(line.Text, " b/"); idx >= 0 {
+				name = line.Text[idx+3:]
 			}
 			files = append(files, DiffFile{Name: name, Line: i})
 		}
@@ -145,97 +149,91 @@ func (dv *DiffView) Layout(th *material.Theme, gtx layout.Context) layout.Dimens
 }
 
 func (dv *DiffView) layoutDiff(th *material.Theme, gtx layout.Context) layout.Dimensions {
-	return FocusBorder(th, gtx.Focused(dv)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return FocusBorder(th, gtx.Focused(&dv.editor)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
 		gtx.Constraints = layout.Exact(size)
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 
-		event.Op(gtx.Ops, dv)
+		event.Op(gtx.Ops, &dv.editor)
 
 		lineHeight := gtx.Metric.Sp(th.TextSize * 12 / 10)
+		charWidth := MeasureCharWidth(th, gtx)
+		leftInset := gtx.Metric.Dp(4)
+		numLines := len(dv.editor.Lines)
 
 		for {
 			ev, ok := gtx.Event(
-				key.FocusFilter{Target: dv},
-				key.Filter{Focus: dv, Name: key.NameSpace},
-				key.Filter{Focus: dv, Name: key.NamePageDown},
-				key.Filter{Focus: dv, Name: key.NamePageUp},
-				key.Filter{Focus: dv, Name: key.NameHome},
-				key.Filter{Focus: dv, Name: key.NameEnd},
-				key.Filter{Focus: dv, Name: key.NameUpArrow},
-				key.Filter{Focus: dv, Name: key.NameDownArrow},
+				key.FocusFilter{Target: &dv.editor},
+				// Selection keys.
+				key.Filter{Focus: &dv.editor, Name: "A", Required: key.ModShortcut},
+				key.Filter{Focus: &dv.editor, Name: "C", Required: key.ModShortcut},
+				// Scroll keys.
+				key.Filter{Focus: &dv.editor, Name: key.NameSpace},
+				key.Filter{Focus: &dv.editor, Name: key.NamePageDown},
+				key.Filter{Focus: &dv.editor, Name: key.NamePageUp},
+				key.Filter{Focus: &dv.editor, Name: key.NameHome},
+				key.Filter{Focus: &dv.editor, Name: key.NameEnd},
+				key.Filter{Focus: &dv.editor, Name: key.NameUpArrow},
+				key.Filter{Focus: &dv.editor, Name: key.NameDownArrow},
+				// Pointer.
+				pointer.Filter{Target: &dv.editor, Kinds: pointer.Press | pointer.Drag | pointer.Release},
 			)
 			if !ok {
 				break
 			}
+
 			switch ev := ev.(type) {
+			case pointer.Event:
+				dv.editor.HandlePointer(gtx, ev, lineHeight, charWidth, leftInset, dv.list.Position)
 			case key.Event:
 				if ev.State == key.Press {
-					pos := &dv.list.Position
 					switch ev.Name {
-					case key.NameSpace, key.NamePageDown:
-						pos.First += pos.Count
-					case key.NamePageUp:
-						pos.First -= pos.Count
-					case key.NameHome:
-						*pos = layout.Position{}
-					case key.NameEnd:
-						pos.First = len(dv.lines) - pos.Count
-					case key.NameDownArrow:
-						pos.First += 3
-					case key.NameUpArrow:
-						pos.First -= 3
+					case "A":
+						dv.editor.SelectAll()
+						gtx.Execute(op.InvalidateCmd{})
+					case "C":
+						dv.editor.CopyToClipboard(gtx)
+					default:
+						pos := &dv.list.Position
+						switch ev.Name {
+						case key.NameSpace, key.NamePageDown:
+							pos.First += pos.Count
+						case key.NamePageUp:
+							pos.First -= pos.Count
+						case key.NameHome:
+							*pos = layout.Position{}
+						case key.NameEnd:
+							pos.First = numLines - pos.Count
+						case key.NameDownArrow:
+							pos.First += 3
+						case key.NameUpArrow:
+							pos.First -= 3
+						}
+						if pos.First < 0 {
+							pos.First = 0
+						}
+						if numLines > 0 && pos.First >= numLines {
+							pos.First = numLines - 1
+						}
+						if pos.First < 0 {
+							pos.First = 0
+						}
+						gtx.Execute(op.InvalidateCmd{})
 					}
-					if pos.First < 0 {
-						pos.First = 0
-					}
-					if pos.First >= len(dv.lines) {
-						pos.First = len(dv.lines) - 1
-					}
-					if pos.First < 0 {
-						pos.First = 0
-					}
-					gtx.Execute(op.InvalidateCmd{})
 				}
 			}
 		}
 
 		style := material.List(th, &dv.list)
 		style.AnchorStrategy = material.Overlay
-		return style.Layout(gtx, len(dv.lines),
+		return style.Layout(gtx, numLines,
 			func(gtx layout.Context, index int) layout.Dimensions {
 				gtx.Constraints = layout.Exact(image.Point{
 					X: gtx.Constraints.Max.X,
 					Y: lineHeight,
 				})
-				return dv.layoutLine(th, gtx, index)
+				return dv.editor.LayoutLine(th, gtx, index, charWidth, selectionColor)
 			})
-	})
-}
-
-func (dv *DiffView) layoutLine(th *material.Theme, gtx layout.Context, index int) layout.Dimensions {
-	line := dv.lines[index]
-	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
-
-	fg, bg, bold := diffLineStyle(line)
-
-	if bg != (color.NRGBA{}) {
-		paint.Fill(gtx.Ops, bg)
-	}
-
-	inset := layout.Inset{Left: 4, Right: 4}
-	return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		label := material.Body1(th, line)
-		label.State = &dv.selectables[index]
-		label.SelectionColor = selectionColor
-		label.Color = fg
-		label.MaxLines = 1
-		label.Font = font.Font{Typeface: "Go Mono,monospace"}
-		if bold {
-			label.Font.Weight = font.Bold
-		}
-		gtx.Constraints.Max.X = maxLineWidth
-		return label.Layout(gtx)
 	})
 }
 

@@ -154,7 +154,7 @@ func (ui *UI) Layout(gtx layout.Context) {
 				case ev.Name == key.NameTab:
 					ui.focusDiff = !ui.focusDiff
 					if ui.focusDiff {
-						gtx.Execute(key.FocusCmd{Tag: &ui.DiffView})
+						gtx.Execute(key.FocusCmd{Tag: &ui.DiffView.editor})
 					} else {
 						gtx.Execute(key.FocusCmd{Tag: &ui.Commits.List})
 					}
