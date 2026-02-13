@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -96,9 +97,9 @@ func LoadCommits(dir string) ([]Commit, error) {
 
 // SearchCommits searches for commits matching the query.
 // The query is matched against subject (--grep), author (--author), and hash prefix.
-func SearchCommits(dir, query string) ([]Commit, error) {
-	// Try grep first (subject search).
-	cmd := exec.Command("git", "log", "--all",
+// The context can be used to cancel the git process.
+func SearchCommits(ctx context.Context, dir, query string) ([]Commit, error) {
+	cmd := exec.CommandContext(ctx, "git", "log", "--all",
 		"--grep="+query,
 		"--author="+query,
 		"--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%s%x00%D",

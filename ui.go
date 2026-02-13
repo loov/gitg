@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"gioui.org/app"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -23,7 +25,7 @@ type UI struct {
 	// Background loading via AsyncValues.
 	commits *AsyncValue[[]Commit]
 	diff    *AsyncValue[diffResult]
-	search  *AsyncValue[[]Commit]
+	search  *AsyncRequest[string, []Commit]
 	colors  *AsyncValue[Colors]
 
 	lastQuery string
@@ -43,8 +45,10 @@ func NewUI(th *Theme, dir string, w *app.Window) *UI {
 		DiffView: NewDiffView(th),
 		commits:  NewAsyncValue[[]Commit](w),
 		diff:     NewAsyncValue[diffResult](w),
-		search:   NewAsyncValue[[]Commit](w),
-		colors:   NewAsyncValue[Colors](w),
+		search: NewAsyncRequest(w, func(ctx context.Context, query string) ([]Commit, error) {
+			return SearchCommits(ctx, dir, query)
+		}),
+		colors: NewAsyncValue[Colors](w),
 	}
 	return ui
 }
@@ -166,14 +170,7 @@ func (ui *UI) Layout(gtx layout.Context) {
 				ui.Commits.List.Selected = 0
 			}
 		} else {
-			dir := ui.Dir
-			go func() {
-				results, err := SearchCommits(dir, query)
-				if err != nil {
-					return
-				}
-				ui.search.Set(results)
-			}()
+			ui.search.Request(query)
 		}
 	}
 
