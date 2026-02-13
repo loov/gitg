@@ -89,8 +89,7 @@ func (cl *CommitList) Layout(th *material.Theme, gtx layout.Context) (selectionC
 				material.Editor(th, &cl.Search, "Search commits...").Layout)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return cl.List.Layout(th, gtx, len(cl.Filtered),
-				cl.commitItem(th))
+			return cl.List.Layout(th, gtx, len(cl.Filtered), cl.commitItem(th))
 		}),
 	)
 
@@ -113,6 +112,14 @@ func (cl *CommitList) Query() string {
 	return cl.lastQuery
 }
 
+func commitLabel(th *material.Theme, style ListItemStyle, text string) material.LabelStyle {
+	label := material.Body1(th, text)
+	label.Color = style.Foreground
+	label.MaxLines = 1
+	label.TextSize = th.TextSize * 8 / 10
+	return label
+}
+
 func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 	return func(gtx layout.Context, index int) layout.Dimensions {
 		commit := &cl.Filtered[index]
@@ -124,8 +131,9 @@ func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 			paint.Fill(gtx.Ops, style.Background)
 		}
 
+		height := gtx.Constraints.Min.Y
 		inset := layout.Inset{Top: 1, Bottom: 1, Left: 4, Right: 4}
-		return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dims := inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{
 				Axis:      layout.Horizontal,
 				Alignment: layout.Baseline,
@@ -135,19 +143,13 @@ func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 					w := gtx.Metric.Sp(th.TextSize * 6)
 					gtx.Constraints.Min.X = w
 					gtx.Constraints.Max.X = w
-					label := material.Body1(th, commit.ShortHash())
-					label.Color = style.Foreground
-					label.MaxLines = 1
-					label.TextSize = th.TextSize * 8 / 10
+					label := commitLabel(th, style, commit.ShortHash())
 					label.Font = font.Font{Typeface: th.Face}
 					return label.Layout(gtx)
 				}),
 				// Subject (fills remaining space, pushing right-aligned items).
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					label := material.Body1(th, commit.Subject)
-					label.Color = style.Foreground
-					label.MaxLines = 1
-					label.TextSize = th.TextSize * 8 / 10
+					label := commitLabel(th, style, commit.Subject)
 					label.Font.Weight = style.Weight
 					return label.Layout(gtx)
 				}),
@@ -165,11 +167,7 @@ func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 					return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min.X = gtx.Metric.Sp(th.TextSize * 10)
 						gtx.Constraints.Max.X = gtx.Metric.Sp(th.TextSize * 10)
-						label := material.Body1(th, commit.AuthorName)
-						label.Color = style.Foreground
-						label.MaxLines = 1
-						label.TextSize = th.TextSize * 8 / 10
-						return label.Layout(gtx)
+						return commitLabel(th, style, commit.AuthorName).Layout(gtx)
 					})
 				}),
 				// Date (right-aligned).
@@ -178,15 +176,13 @@ func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 						w := gtx.Metric.Sp(th.TextSize * 10)
 						gtx.Constraints.Min.X = w
 						gtx.Constraints.Max.X = w
-						label := material.Body1(th, commit.RelativeDate())
-						label.Color = style.Foreground
-						label.MaxLines = 1
-						label.TextSize = th.TextSize * 8 / 10
-						return label.Layout(gtx)
+						return commitLabel(th, style, commit.RelativeDate()).Layout(gtx)
 					})
 				}),
 			)
 		})
+		dims.Size.Y = height
+		return dims
 	}
 }
 
@@ -196,7 +192,7 @@ func layoutDecorations(th *material.Theme, gtx layout.Context, decs []Decoration
 		dec := &decs[i]
 		children = append(children,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Left: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: 2, Top: 1, Bottom: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layoutBadge(th, gtx, dec)
 				})
 			}),
@@ -204,7 +200,7 @@ func layoutDecorations(th *material.Theme, gtx layout.Context, decs []Decoration
 	}
 	return layout.Flex{
 		Axis:      layout.Horizontal,
-		Alignment: layout.Middle,
+		Alignment: layout.Baseline,
 	}.Layout(gtx, children...)
 }
 
@@ -221,17 +217,14 @@ func layoutBadge(th *material.Theme, gtx layout.Context, dec *Decoration) layout
 
 	return layout.Background{}.Layout(gtx,
 		func(gtx layout.Context) layout.Dimensions {
-			rr := gtx.Metric.Dp(3)
-			bounds := clip.RRect{
-				Rect: image.Rectangle{Max: gtx.Constraints.Min},
-				SE:   rr, NE: rr, NW: rr, SW: rr,
-			}
+			bounds := clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Min}, gtx.Metric.Dp(3))
 			paint.FillShape(gtx.Ops, bg, bounds.Op(gtx.Ops))
 			return layout.Dimensions{Size: gtx.Constraints.Min}
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			inset := layout.Inset{Top: 1, Bottom: 1, Left: 3, Right: 3}
 			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.Y = 0
 				label := material.Body1(th, dec.Name)
 				label.Color = fg
 				label.MaxLines = 1
