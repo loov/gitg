@@ -82,15 +82,24 @@ type Decoration struct {
 	Kind DecorationKind
 }
 
-// LoadCommits loads all commits from the given repository directory.
-func LoadCommits(dir string) ([]Commit, error) {
-	cmd := exec.Command("git", "log", "--all",
-		"--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%s%x00%D",
-	)
+// gitOutput runs a git command in dir and returns its output.
+func gitOutput(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git log: %w", err)
+		return nil, fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return out, nil
+}
+
+const commitFormat = "--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%s%x00%D"
+
+// LoadCommits loads all commits from the given repository directory.
+func LoadCommits(dir string) ([]Commit, error) {
+	out, err := gitOutput(context.Background(), dir, "log", "--all", commitFormat)
+	if err != nil {
+		return nil, err
 	}
 	return parseCommits(out)
 }
@@ -99,26 +108,20 @@ func LoadCommits(dir string) ([]Commit, error) {
 // The query is matched against subject (--grep), author (--author), and hash prefix.
 // The context can be used to cancel the git process.
 func SearchCommits(ctx context.Context, dir, query string) ([]Commit, error) {
-	cmd := exec.CommandContext(ctx, "git", "log", "--all",
-		"--grep="+query,
-		"--author="+query,
-		"--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%s%x00%D",
-	)
-	cmd.Dir = dir
-	out, err := cmd.Output()
+	out, err := gitOutput(ctx, dir, "log", "--all",
+		"--grep="+query, "--author="+query, commitFormat)
 	if err != nil {
-		return nil, fmt.Errorf("git log search: %w", err)
+		return nil, err
 	}
 	return parseCommits(out)
 }
 
 // LoadDiff returns the full commit info and diff for a single commit.
-func LoadDiff(dir, hash string) (string, error) {
-	cmd := exec.Command("git", "show", "--format=fuller", "--root", hash)
-	cmd.Dir = dir
-	out, err := cmd.Output()
+// The context can be used to cancel the git process.
+func LoadDiff(ctx context.Context, dir, hash string) (string, error) {
+	out, err := gitOutput(ctx, dir, "show", "--format=fuller", "--root", hash)
 	if err != nil {
-		return "", fmt.Errorf("git show: %w", err)
+		return "", err
 	}
 	return string(out), nil
 }

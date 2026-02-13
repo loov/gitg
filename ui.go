@@ -19,23 +19,19 @@ type UI struct {
 	Theme *Theme
 	Dir   string
 
-	Commits    CommitList
-	DiffView   DiffView
-	focusDiff  bool
-	lastCommit string
+	Commits  CommitList
+	DiffView DiffView
+	Splitter Splitter
+
+	focusDiff bool
 
 	// Background loading.
 	commits *async.Value[[]Commit]
-	diff    *async.Value[diffResult]
+	diff    *async.Request[string]
 	search  *async.Request[[]Commit]
 	colors  *async.Value[Colors]
 
 	lastQuery string
-}
-
-type diffResult struct {
-	hash string
-	diff string
 }
 
 // NewUI creates a new UI.
@@ -45,8 +41,9 @@ func NewUI(th *Theme, dir string, w *app.Window) *UI {
 		Dir:      dir,
 		Commits:  NewCommitList(th),
 		DiffView: NewDiffView(th),
+		Splitter: Splitter{Ratio: 0.4, Axis: layout.Vertical},
 		commits:  async.NewValue[[]Commit](w),
-		diff:     async.NewValue[diffResult](w),
+		diff:     async.NewRequest[string](w),
 		search:   async.NewRequest[[]Commit](w),
 		colors:   async.NewValue[Colors](w),
 	}
@@ -57,13 +54,13 @@ func NewUI(th *Theme, dir string, w *app.Window) *UI {
 func (ui *UI) Run(w *app.Window) error {
 	var ops op.Ops
 
-	go func() {
+	ui.commits.Do(func() []Commit {
 		commits, err := LoadCommits(ui.Dir)
 		if err != nil {
-			return
+			return nil
 		}
-		ui.commits.Set(commits)
-	}()
+		return commits
+	})
 
 	for {
 		ev := w.Event()
@@ -72,10 +69,11 @@ func (ui *UI) Run(w *app.Window) error {
 			ui.Commits.SetCommits(commits)
 			ui.loadSelectedDiff()
 		}
-		for result := range ui.diff.Changes() {
-			if result.hash == ui.lastCommit {
-				ui.DiffView.SetDiff(result.diff, ui.Theme)
+		for diff, err := range ui.diff.Changes() {
+			if err != nil {
+				diff = "Error loading diff: " + err.Error()
 			}
+			ui.DiffView.SetDiff(diff, ui.Theme)
 		}
 		for colors := range ui.colors.Changes() {
 			ui.Theme.SetColors(colors)
@@ -106,18 +104,10 @@ func (ui *UI) loadSelectedDiff() {
 		return
 	}
 	hash := sel.Hash
-	if hash == ui.lastCommit {
-		return
-	}
-	ui.lastCommit = hash
 	dir := ui.Dir
-	go func() {
-		diff, err := LoadDiff(dir, hash)
-		if err != nil {
-			diff = "Error loading diff: " + err.Error()
-		}
-		ui.diff.Set(diffResult{hash: hash, diff: diff})
-	}()
+	ui.diff.Do(func(ctx context.Context) (string, error) {
+		return LoadDiff(ctx, dir, hash)
+	})
 }
 
 // Layout draws the entire UI.
@@ -184,17 +174,14 @@ func (ui *UI) Layout(gtx layout.Context) {
 
 	selChanged := false
 
-	layout.Flex{
-		Axis: layout.Vertical,
-	}.Layout(gtx,
-		layout.Flexed(0.4, func(gtx layout.Context) layout.Dimensions {
+	ui.Splitter.Layout(gtx, ui.Theme.Colors.SplitterColor,
+		func(gtx layout.Context) layout.Dimensions {
 			selChanged = ui.Commits.Layout(ui.Theme, gtx)
 			return layout.Dimensions{Size: gtx.Constraints.Max}
-		}),
-		layout.Rigid(HorizontalLine{Height: 2, Color: ui.Theme.Colors.SplitterColor}.Layout),
-		layout.Flexed(0.6, func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			return ui.DiffView.Layout(ui.Theme, gtx)
-		}),
+		},
 	)
 
 	if selChanged {

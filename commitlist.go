@@ -113,29 +113,19 @@ func commitLabel(th *Theme, style ListItemStyle, text string) material.LabelStyl
 func (cl *CommitList) commitItem(th *Theme) layout.ListElement {
 	return func(gtx layout.Context, index int) layout.Dimensions {
 		commit := &cl.Filtered[index]
-		defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
-
-		style := cl.List.ItemStyle(th, gtx, index)
-
-		if style.Background != (color.NRGBA{}) {
-			paint.Fill(gtx.Ops, style.Background)
-		}
-
 		height := gtx.Constraints.Min.Y
-		inset := layout.Inset{Top: 1, Bottom: 1, Left: 4, Right: 4}
-		dims := inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dims := cl.List.LayoutItem(th, gtx, index, func(gtx layout.Context, style ListItemStyle) layout.Dimensions {
 			return layout.Flex{
 				Axis:      layout.Horizontal,
 				Alignment: layout.Baseline,
 			}.Layout(gtx,
 				// Short hash.
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					w := gtx.Metric.Sp(th.TextSize * 6)
-					gtx.Constraints.Min.X = w
-					gtx.Constraints.Max.X = w
-					label := commitLabel(th, style, commit.ShortHash())
-					label.Font = font.Font{Typeface: th.Face}
-					return label.Layout(gtx)
+					return FixedWidth(gtx, gtx.Metric.Sp(th.TextSize*6), func(gtx layout.Context) layout.Dimensions {
+						label := commitLabel(th, style, commit.ShortHash())
+						label.Font = font.Font{Typeface: th.Face}
+						return label.Layout(gtx)
+					})
 				}),
 				// Subject (fills remaining space, pushing right-aligned items).
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -155,18 +145,17 @@ func (cl *CommitList) commitItem(th *Theme) layout.ListElement {
 				// Author (right-aligned).
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.X = gtx.Metric.Sp(th.TextSize * 10)
-						gtx.Constraints.Max.X = gtx.Metric.Sp(th.TextSize * 10)
-						return commitLabel(th, style, commit.AuthorName).Layout(gtx)
+						return FixedWidth(gtx, gtx.Metric.Sp(th.TextSize*10), func(gtx layout.Context) layout.Dimensions {
+							return commitLabel(th, style, commit.AuthorName).Layout(gtx)
+						})
 					})
 				}),
 				// Date (right-aligned).
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						w := gtx.Metric.Sp(th.TextSize * 10)
-						gtx.Constraints.Min.X = w
-						gtx.Constraints.Max.X = w
-						return commitLabel(th, style, commit.RelativeDate()).Layout(gtx)
+						return FixedWidth(gtx, gtx.Metric.Sp(th.TextSize*10), func(gtx layout.Context) layout.Dimensions {
+							return commitLabel(th, style, commit.RelativeDate()).Layout(gtx)
+						})
 					})
 				}),
 			)

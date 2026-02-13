@@ -30,6 +30,13 @@ func (v *Value[T]) Set(val T) {
 	v.w.Invalidate()
 }
 
+// Do runs fn in a new goroutine and stores the result.
+func (v *Value[T]) Do(fn func() T) {
+	go func() {
+		v.Set(fn())
+	}()
+}
+
 // Changes returns an iterator that yields 0 or 1 values.
 // If the value has been updated since the last call, it yields the new value.
 func (v *Value[T]) Changes() iter.Seq[T] {

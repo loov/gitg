@@ -11,7 +11,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -197,31 +196,9 @@ func (dv *DiffView) layoutDiff(th *Theme, gtx layout.Context) layout.Dimensions 
 					case "C":
 						dv.editor.CopyToClipboard(gtx)
 					default:
-						pos := &dv.list.Position
-						switch ev.Name {
-						case key.NameSpace, key.NamePageDown:
-							pos.First += pos.Count
-						case key.NamePageUp:
-							pos.First -= pos.Count
-						case key.NameHome:
-							*pos = layout.Position{}
-						case key.NameEnd:
-							pos.First = numLines - pos.Count
-						case key.NameDownArrow:
-							pos.First += 3
-						case key.NameUpArrow:
-							pos.First -= 3
+						if ScrollByKey(&dv.list.Position, ev.Name, numLines) {
+							gtx.Execute(op.InvalidateCmd{})
 						}
-						if pos.First < 0 {
-							pos.First = 0
-						}
-						if numLines > 0 && pos.First >= numLines {
-							pos.First = numLines - 1
-						}
-						if pos.First < 0 {
-							pos.First = 0
-						}
-						gtx.Execute(op.InvalidateCmd{})
 					}
 				}
 			}
@@ -241,28 +218,19 @@ func (dv *DiffView) layoutDiff(th *Theme, gtx layout.Context) layout.Dimensions 
 }
 
 func (dv *DiffView) layoutFileList(th *Theme, gtx layout.Context) layout.Dimensions {
-	gtx.Constraints.Min.X = gtx.Metric.Sp(th.TextSize * 16)
-	gtx.Constraints.Max.X = gtx.Metric.Sp(th.TextSize * 16)
-
-	return dv.fileList.Layout(th, gtx, len(dv.files),
-		func(gtx layout.Context, index int) layout.Dimensions {
-			file := &dv.files[index]
-			defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
-
-			style := dv.fileList.ItemStyle(th, gtx, index)
-			if style.Background != (color.NRGBA{}) {
-				paint.Fill(gtx.Ops, style.Background)
-			}
-
-			inset := layout.Inset{Top: 1, Bottom: 1, Left: 4, Right: 4}
-			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				label := material.Body1(th.Theme, file.Name)
-				label.Color = style.Foreground
-				label.MaxLines = 1
-				label.TextSize = th.TextSize * 8 / 10
-				return label.Layout(gtx)
+	return FixedWidth(gtx, gtx.Metric.Sp(th.TextSize*16), func(gtx layout.Context) layout.Dimensions {
+		return dv.fileList.Layout(th, gtx, len(dv.files),
+			func(gtx layout.Context, index int) layout.Dimensions {
+				file := &dv.files[index]
+				return dv.fileList.LayoutItem(th, gtx, index, func(gtx layout.Context, style ListItemStyle) layout.Dimensions {
+					label := material.Body1(th.Theme, file.Name)
+					label.Color = style.Foreground
+					label.MaxLines = 1
+					label.TextSize = th.TextSize * 8 / 10
+					return label.Layout(gtx)
+				})
 			})
-		})
+	})
 }
 
 func diffLineStyle(line string, inDiff bool, colors *Colors) (fg, bg color.NRGBA, bold bool) {

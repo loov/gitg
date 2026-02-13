@@ -12,6 +12,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -177,6 +178,21 @@ type ListItemStyle struct {
 	Background color.NRGBA
 	Foreground color.NRGBA
 	Weight     font.Weight
+}
+
+// LayoutItem draws the standard item chrome (clip, background fill, inset)
+// and calls w to draw the item content. The ListItemStyle is passed so content
+// can use the appropriate foreground color and weight.
+func (list *SelectList) LayoutItem(th *Theme, gtx layout.Context, index int, w func(gtx layout.Context, style ListItemStyle) layout.Dimensions) layout.Dimensions {
+	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+	style := list.ItemStyle(th, gtx, index)
+	if style.Background != (color.NRGBA{}) {
+		paint.Fill(gtx.Ops, style.Background)
+	}
+	inset := layout.Inset{Top: 1, Bottom: 1, Left: 4, Right: 4}
+	return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return w(gtx, style)
+	})
 }
 
 // ItemStyle returns the style for the item at the given index.
