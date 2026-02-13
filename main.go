@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+
+	dark "github.com/thiagokokada/dark-mode-go"
 
 	"loov.dev/gitg/font/cascadiacode"
 )
@@ -31,12 +34,36 @@ func main() {
 	fonts := gofont.Collection()
 	fonts = append(fonts, cascadiacode.Collection()...)
 
-	th := material.NewTheme()
-	th.Shaper = text.NewShaper(text.WithCollection(fonts))
-	th.Face = font.Typeface("Cascadia Code")
-	th.TextSize = unit.Sp(*textSize)
+	mth := material.NewTheme()
+	mth.Shaper = text.NewShaper(text.WithCollection(fonts))
+	mth.Face = font.Typeface("Cascadia Code")
+	mth.TextSize = unit.Sp(*textSize)
 
+	isDark, _ := dark.IsDarkMode()
+	var colors Colors
+	if isDark {
+		colors = DarkColors()
+	} else {
+		colors = LightColors()
+	}
+
+	th := NewTheme(mth, colors)
 	ui := NewUI(th, *dir)
+
+	go func() {
+		ctx := context.Background()
+		events, _, err := dark.WatchDarkMode(ctx)
+		if err != nil {
+			return
+		}
+		for isDark := range events {
+			if isDark {
+				ui.colorsCh <- DarkColors()
+			} else {
+				ui.colorsCh <- LightColors()
+			}
+		}
+	}()
 
 	go func() {
 		w := new(app.Window)

@@ -42,7 +42,7 @@ type SelectList struct {
 }
 
 // Layout draws the list.
-func (list *SelectList) Layout(th *material.Theme, gtx layout.Context, length int, element layout.ListElement) layout.Dimensions {
+func (list *SelectList) Layout(th *Theme, gtx layout.Context, length int, element layout.ListElement) layout.Dimensions {
 	return FocusBorder(th, gtx.Focused(list)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
 		gtx.Constraints = layout.Exact(size)
@@ -159,7 +159,7 @@ func (list *SelectList) Layout(th *material.Theme, gtx layout.Context, length in
 			}
 		}
 
-		style := material.List(th, &list.List)
+		style := material.List(th.Theme, &list.List)
 		style.AnchorStrategy = material.Overlay
 		return style.Layout(gtx, length,
 			func(gtx layout.Context, index int) layout.Dimensions {
@@ -180,7 +180,7 @@ type ListItemStyle struct {
 }
 
 // ItemStyle returns the style for the item at the given index.
-func (list *SelectList) ItemStyle(th *material.Theme, gtx layout.Context, index int) ListItemStyle {
+func (list *SelectList) ItemStyle(th *Theme, gtx layout.Context, index int) ListItemStyle {
 	s := ListItemStyle{
 		Foreground: th.Fg,
 		Weight:     font.Normal,

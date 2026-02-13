@@ -240,7 +240,7 @@ func (e *StyledEditor) LineSelection(lineIndex int) (startCol, endCol int) {
 }
 
 // LayoutLine renders a single styled line with selection highlighting.
-func (e *StyledEditor) LayoutLine(th *material.Theme, gtx layout.Context, index, charWidth int, selColor color.NRGBA) layout.Dimensions {
+func (e *StyledEditor) LayoutLine(th *Theme, gtx layout.Context, index, charWidth int, selColor color.NRGBA) layout.Dimensions {
 	line := &e.Lines[index]
 	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
 
@@ -267,7 +267,7 @@ func (e *StyledEditor) LayoutLine(th *material.Theme, gtx layout.Context, index,
 		}
 
 		// Text.
-		label := material.Body1(th, line.Text)
+		label := material.Body1(th.Theme, line.Text)
 		label.Color = line.Foreground
 		label.MaxLines = 1
 		label.Font = font.Font{Typeface: th.Face}
@@ -280,7 +280,7 @@ func (e *StyledEditor) LayoutLine(th *material.Theme, gtx layout.Context, index,
 }
 
 // MeasureCharWidth measures the pixel width of a single monospace character.
-func MeasureCharWidth(th *material.Theme, gtx layout.Context) int {
+func MeasureCharWidth(th *Theme, gtx layout.Context) int {
 	macro := op.Record(gtx.Ops)
 	gtx2 := gtx
 	gtx2.Constraints.Min = image.Point{}

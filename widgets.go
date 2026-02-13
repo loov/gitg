@@ -9,7 +9,6 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 )
 
 const maxLineWidth = 10 * 1024
@@ -22,7 +21,7 @@ type FocusBorderStyle struct {
 }
 
 // FocusBorder creates a focus border style for a focused widget.
-func FocusBorder(th *material.Theme, focused bool) FocusBorderStyle {
+func FocusBorder(th *Theme, focused bool) FocusBorderStyle {
 	return FocusBorderStyle{
 		Focused:     focused,
 		BorderWidth: unit.Dp(2),

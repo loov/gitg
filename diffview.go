@@ -17,21 +17,6 @@ import (
 	"gioui.org/widget/material"
 )
 
-var (
-	commitColor     = color.NRGBA{R: 0xBB, G: 0x88, B: 0x00, A: 0xFF} // yellow/gold
-	commitMetaColor = color.NRGBA{R: 0x55, G: 0x55, B: 0x55, A: 0xFF} // gray
-	diffAddColor    = color.NRGBA{R: 0x22, G: 0x8B, B: 0x22, A: 0xFF} // green
-	diffRemoveColor = color.NRGBA{R: 0xCC, G: 0x33, B: 0x33, A: 0xFF} // red
-	diffHunkColor   = color.NRGBA{R: 0x00, G: 0xAA, B: 0xBB, A: 0xFF} // cyan
-	diffHeaderColor = color.NRGBA{R: 0x33, G: 0x33, B: 0x99, A: 0xFF} // blue
-	diffNormalColor = color.NRGBA{R: 0x33, G: 0x33, B: 0x33, A: 0xFF} // dark gray
-
-	diffAddBg    = color.NRGBA{R: 0xE6, G: 0xFF, B: 0xE6, A: 0xFF}
-	diffRemoveBg = color.NRGBA{R: 0xFF, G: 0xE6, B: 0xE6, A: 0xFF}
-
-	selectionColor = color.NRGBA{R: 0xAD, G: 0xD6, B: 0xFF, A: 0xFF}
-)
-
 // DiffFile represents a changed file in the diff.
 type DiffFile struct {
 	Name string
@@ -47,7 +32,7 @@ type DiffView struct {
 }
 
 // NewDiffView creates a new DiffView.
-func NewDiffView(th *material.Theme) DiffView {
+func NewDiffView(th *Theme) DiffView {
 	return DiffView{
 		list: widget.List{
 			List: layout.List{
@@ -59,7 +44,7 @@ func NewDiffView(th *material.Theme) DiffView {
 }
 
 // SetDiff parses the diff text into styled lines with tab expansion.
-func (dv *DiffView) SetDiff(diff string) {
+func (dv *DiffView) SetDiff(diff string, th *Theme) {
 	if diff == "" {
 		dv.editor.SetLines(nil)
 		dv.files = nil
@@ -72,7 +57,7 @@ func (dv *DiffView) SetDiff(diff string) {
 			if strings.HasPrefix(display, "diff --git") {
 				inDiff = true
 			}
-			fg, bg, bold := diffLineStyle(display, inDiff)
+			fg, bg, bold := diffLineStyle(display, inDiff, &th.Colors)
 			lines[i] = StyledLine{
 				Text:         display,
 				OriginalText: orig,
@@ -86,6 +71,18 @@ func (dv *DiffView) SetDiff(diff string) {
 	}
 	dv.list.Position = layout.Position{}
 	dv.fileList.Selected = -1
+}
+
+// Restyle updates line colors in place without resetting scroll or selection.
+func (dv *DiffView) Restyle(th *Theme) {
+	inDiff := false
+	for i := range dv.editor.Lines {
+		line := &dv.editor.Lines[i]
+		if strings.HasPrefix(line.Text, "diff --git") {
+			inDiff = true
+		}
+		line.Foreground, line.Background, line.Bold = diffLineStyle(line.Text, inDiff, &th.Colors)
+	}
 }
 
 func expandTabs(s string, tabWidth int) string {
@@ -124,7 +121,7 @@ func parseDiffFiles(lines []StyledLine) []DiffFile {
 }
 
 // Layout draws the diff view with file list on the right.
-func (dv *DiffView) Layout(th *material.Theme, gtx layout.Context) layout.Dimensions {
+func (dv *DiffView) Layout(th *Theme, gtx layout.Context) layout.Dimensions {
 	prevFileSelected := dv.fileList.Selected
 
 	dims := layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
@@ -136,7 +133,7 @@ func (dv *DiffView) Layout(th *material.Theme, gtx layout.Context) layout.Dimens
 				return layout.Dimensions{}
 			}
 			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-				layout.Rigid(VerticalLine{Width: 1, Color: splitterColor}.Layout),
+				layout.Rigid(VerticalLine{Width: 1, Color: th.Colors.SplitterColor}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return dv.layoutFileList(th, gtx)
 				}),
@@ -154,7 +151,7 @@ func (dv *DiffView) Layout(th *material.Theme, gtx layout.Context) layout.Dimens
 	return dims
 }
 
-func (dv *DiffView) layoutDiff(th *material.Theme, gtx layout.Context) layout.Dimensions {
+func (dv *DiffView) layoutDiff(th *Theme, gtx layout.Context) layout.Dimensions {
 	return FocusBorder(th, gtx.Focused(&dv.editor)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
 		gtx.Constraints = layout.Exact(size)
@@ -230,7 +227,7 @@ func (dv *DiffView) layoutDiff(th *material.Theme, gtx layout.Context) layout.Di
 			}
 		}
 
-		style := material.List(th, &dv.list)
+		style := material.List(th.Theme, &dv.list)
 		style.AnchorStrategy = material.Overlay
 		return style.Layout(gtx, numLines,
 			func(gtx layout.Context, index int) layout.Dimensions {
@@ -238,12 +235,12 @@ func (dv *DiffView) layoutDiff(th *material.Theme, gtx layout.Context) layout.Di
 					X: gtx.Constraints.Max.X,
 					Y: lineHeight,
 				})
-				return dv.editor.LayoutLine(th, gtx, index, charWidth, selectionColor)
+				return dv.editor.LayoutLine(th, gtx, index, charWidth, th.Colors.SelectionColor)
 			})
 	})
 }
 
-func (dv *DiffView) layoutFileList(th *material.Theme, gtx layout.Context) layout.Dimensions {
+func (dv *DiffView) layoutFileList(th *Theme, gtx layout.Context) layout.Dimensions {
 	gtx.Constraints.Min.X = gtx.Metric.Sp(th.TextSize * 16)
 	gtx.Constraints.Max.X = gtx.Metric.Sp(th.TextSize * 16)
 
@@ -259,7 +256,7 @@ func (dv *DiffView) layoutFileList(th *material.Theme, gtx layout.Context) layou
 
 			inset := layout.Inset{Top: 1, Bottom: 1, Left: 4, Right: 4}
 			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				label := material.Body1(th, file.Name)
+				label := material.Body1(th.Theme, file.Name)
 				label.Color = style.Foreground
 				label.MaxLines = 1
 				label.TextSize = th.TextSize * 8 / 10
@@ -268,18 +265,18 @@ func (dv *DiffView) layoutFileList(th *material.Theme, gtx layout.Context) layou
 		})
 }
 
-func diffLineStyle(line string, inDiff bool) (fg, bg color.NRGBA, bold bool) {
+func diffLineStyle(line string, inDiff bool, colors *Colors) (fg, bg color.NRGBA, bold bool) {
 	switch {
 	case strings.HasPrefix(line, "commit "):
-		return commitColor, color.NRGBA{}, true
+		return colors.CommitColor, color.NRGBA{}, true
 	case !inDiff && (strings.HasPrefix(line, "Author:") ||
 		strings.HasPrefix(line, "AuthorDate:") ||
 		strings.HasPrefix(line, "Commit:") ||
 		strings.HasPrefix(line, "CommitDate:") ||
 		strings.HasPrefix(line, "Merge:")):
-		return commitMetaColor, color.NRGBA{}, false
+		return colors.CommitMetaColor, color.NRGBA{}, false
 	case strings.HasPrefix(line, "diff --git"):
-		return diffHeaderColor, color.NRGBA{}, true
+		return colors.DiffHeaderColor, color.NRGBA{}, true
 	case strings.HasPrefix(line, "index "),
 		strings.HasPrefix(line, "--- "),
 		strings.HasPrefix(line, "+++ "),
@@ -287,14 +284,14 @@ func diffLineStyle(line string, inDiff bool) (fg, bg color.NRGBA, bold bool) {
 		strings.HasPrefix(line, "deleted file"),
 		strings.HasPrefix(line, "similarity"),
 		strings.HasPrefix(line, "rename "):
-		return diffHeaderColor, color.NRGBA{}, false
+		return colors.DiffHeaderColor, color.NRGBA{}, false
 	case strings.HasPrefix(line, "@@"):
-		return diffHunkColor, color.NRGBA{}, false
+		return colors.DiffHunkColor, color.NRGBA{}, false
 	case inDiff && strings.HasPrefix(line, "+"):
-		return diffAddColor, diffAddBg, false
+		return colors.DiffAddColor, colors.DiffAddBg, false
 	case inDiff && strings.HasPrefix(line, "-"):
-		return diffRemoveColor, diffRemoveBg, false
+		return colors.DiffRemoveColor, colors.DiffRemoveBg, false
 	default:
-		return diffNormalColor, color.NRGBA{}, false
+		return colors.DiffNormalColor, color.NRGBA{}, false
 	}
 }

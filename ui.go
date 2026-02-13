@@ -1,22 +1,18 @@
 package main
 
 import (
-	"image/color"
-
 	"gioui.org/app"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/widget/material"
+	"gioui.org/op/paint"
 )
-
-var splitterColor = color.NRGBA{R: 0x80, G: 0x80, B: 0x80, A: 0xFF}
 
 // UI is the top-level application state.
 type UI struct {
-	Theme *material.Theme
+	Theme *Theme
 	Dir   string
 
 	Commits    CommitList
@@ -28,6 +24,7 @@ type UI struct {
 	commitsCh chan []Commit
 	diffCh    chan diffResult
 	searchCh  chan []Commit
+	colorsCh  chan Colors
 
 	lastQuery string
 }
@@ -38,7 +35,7 @@ type diffResult struct {
 }
 
 // NewUI creates a new UI.
-func NewUI(th *material.Theme, dir string) *UI {
+func NewUI(th *Theme, dir string) *UI {
 	ui := &UI{
 		Theme:     th,
 		Dir:       dir,
@@ -47,6 +44,7 @@ func NewUI(th *material.Theme, dir string) *UI {
 		commitsCh: make(chan []Commit, 1),
 		diffCh:    make(chan diffResult, 1),
 		searchCh:  make(chan []Commit, 1),
+		colorsCh:  make(chan Colors, 1),
 	}
 	return ui
 }
@@ -87,8 +85,13 @@ func (ui *UI) Run(w *app.Window) error {
 
 		case result := <-ui.diffCh:
 			if result.hash == ui.lastCommit {
-				ui.DiffView.SetDiff(result.diff)
+				ui.DiffView.SetDiff(result.diff, ui.Theme)
 			}
+			w.Invalidate()
+
+		case colors := <-ui.colorsCh:
+			ui.Theme.SetColors(colors)
+			ui.DiffView.Restyle(ui.Theme)
 			w.Invalidate()
 
 		case results := <-ui.searchCh:
@@ -195,6 +198,8 @@ func (ui *UI) Layout(gtx layout.Context) {
 		}
 	}
 
+	paint.Fill(gtx.Ops, ui.Theme.Bg)
+
 	selChanged := false
 
 	layout.Flex{
@@ -204,7 +209,7 @@ func (ui *UI) Layout(gtx layout.Context) {
 			selChanged = ui.Commits.Layout(ui.Theme, gtx)
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}),
-		layout.Rigid(HorizontalLine{Height: 2, Color: splitterColor}.Layout),
+		layout.Rigid(HorizontalLine{Height: 2, Color: ui.Theme.Colors.SplitterColor}.Layout),
 		layout.Flexed(0.6, func(gtx layout.Context) layout.Dimensions {
 			return ui.DiffView.Layout(ui.Theme, gtx)
 		}),

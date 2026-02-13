@@ -14,16 +14,6 @@ import (
 	"gioui.org/widget/material"
 )
 
-var (
-	branchColor = color.NRGBA{R: 0x22, G: 0x8B, B: 0x22, A: 0xFF}
-	tagColor    = color.NRGBA{R: 0xCC, G: 0xAA, B: 0x00, A: 0xFF}
-	headColor   = color.NRGBA{R: 0xCC, G: 0x33, B: 0x33, A: 0xFF}
-
-	branchBg = color.NRGBA{R: 0xDD, G: 0xFF, B: 0xDD, A: 0xFF}
-	tagBg    = color.NRGBA{R: 0xFF, G: 0xFF, B: 0xDD, A: 0xFF}
-	headBg   = color.NRGBA{R: 0xFF, G: 0xDD, B: 0xDD, A: 0xFF}
-)
-
 // CommitList displays a searchable list of commits.
 type CommitList struct {
 	All      []Commit
@@ -36,7 +26,7 @@ type CommitList struct {
 }
 
 // NewCommitList creates a new CommitList.
-func NewCommitList(th *material.Theme) CommitList {
+func NewCommitList(th *Theme) CommitList {
 	cl := CommitList{}
 	cl.Search.SingleLine = true
 	cl.List = NewVerticalSelectList(unit.Dp(th.TextSize) + 6)
@@ -61,7 +51,7 @@ func (cl *CommitList) Selected() *Commit {
 }
 
 // Layout draws the commit list with search.
-func (cl *CommitList) Layout(th *material.Theme, gtx layout.Context) (selectionChanged bool) {
+func (cl *CommitList) Layout(th *Theme, gtx layout.Context) (selectionChanged bool) {
 	prevSelected := cl.List.Selected
 
 	// Process search editor events.
@@ -86,7 +76,7 @@ func (cl *CommitList) Layout(th *material.Theme, gtx layout.Context) (selectionC
 	}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return FocusBorder(th, gtx.Focused(&cl.Search)).Layout(gtx,
-				material.Editor(th, &cl.Search, "Search commits...").Layout)
+				material.Editor(th.Theme, &cl.Search, "Search commits...").Layout)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return cl.List.Layout(th, gtx, len(cl.Filtered), cl.commitItem(th))
@@ -112,15 +102,15 @@ func (cl *CommitList) Query() string {
 	return cl.lastQuery
 }
 
-func commitLabel(th *material.Theme, style ListItemStyle, text string) material.LabelStyle {
-	label := material.Body1(th, text)
+func commitLabel(th *Theme, style ListItemStyle, text string) material.LabelStyle {
+	label := material.Body1(th.Theme, text)
 	label.Color = style.Foreground
 	label.MaxLines = 1
 	label.TextSize = th.TextSize * 8 / 10
 	return label
 }
 
-func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
+func (cl *CommitList) commitItem(th *Theme) layout.ListElement {
 	return func(gtx layout.Context, index int) layout.Dimensions {
 		commit := &cl.Filtered[index]
 		defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
@@ -186,7 +176,7 @@ func (cl *CommitList) commitItem(th *material.Theme) layout.ListElement {
 	}
 }
 
-func layoutDecorations(th *material.Theme, gtx layout.Context, decs []Decoration) layout.Dimensions {
+func layoutDecorations(th *Theme, gtx layout.Context, decs []Decoration) layout.Dimensions {
 	var children []layout.FlexChild
 	for i := range decs {
 		dec := &decs[i]
@@ -204,15 +194,15 @@ func layoutDecorations(th *material.Theme, gtx layout.Context, decs []Decoration
 	}.Layout(gtx, children...)
 }
 
-func layoutBadge(th *material.Theme, gtx layout.Context, dec *Decoration) layout.Dimensions {
+func layoutBadge(th *Theme, gtx layout.Context, dec *Decoration) layout.Dimensions {
 	var fg, bg color.NRGBA
 	switch dec.Kind {
 	case DecorationBranch:
-		fg, bg = branchColor, branchBg
+		fg, bg = th.Colors.BranchColor, th.Colors.BranchBg
 	case DecorationTag:
-		fg, bg = tagColor, tagBg
+		fg, bg = th.Colors.TagColor, th.Colors.TagBg
 	case DecorationHead:
-		fg, bg = headColor, headBg
+		fg, bg = th.Colors.HeadColor, th.Colors.HeadBg
 	}
 
 	return layout.Background{}.Layout(gtx,
@@ -225,7 +215,7 @@ func layoutBadge(th *material.Theme, gtx layout.Context, dec *Decoration) layout
 			inset := layout.Inset{Top: 1, Bottom: 1, Left: 3, Right: 3}
 			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.Y = 0
-				label := material.Body1(th, dec.Name)
+				label := material.Body1(th.Theme, dec.Name)
 				label.Color = fg
 				label.MaxLines = 1
 				label.TextSize = th.TextSize * 7 / 10
