@@ -20,11 +20,11 @@ type UI struct {
 	focusDiff  bool
 	lastCommit string
 
-	// Background loading channels.
-	commitsCh chan []Commit
-	diffCh    chan diffResult
-	searchCh  chan []Commit
-	colorsCh  chan Colors
+	// Background loading via AsyncValues.
+	commits *AsyncValue[[]Commit]
+	diff    *AsyncValue[diffResult]
+	search  *AsyncValue[[]Commit]
+	colors  *AsyncValue[Colors]
 
 	lastQuery string
 }
@@ -35,16 +35,16 @@ type diffResult struct {
 }
 
 // NewUI creates a new UI.
-func NewUI(th *Theme, dir string) *UI {
+func NewUI(th *Theme, dir string, w *app.Window) *UI {
 	ui := &UI{
-		Theme:     th,
-		Dir:       dir,
-		Commits:   NewCommitList(th),
-		DiffView:  NewDiffView(th),
-		commitsCh: make(chan []Commit, 1),
-		diffCh:    make(chan diffResult, 1),
-		searchCh:  make(chan []Commit, 1),
-		colorsCh:  make(chan Colors, 1),
+		Theme:    th,
+		Dir:      dir,
+		Commits:  NewCommitList(th),
+		DiffView: NewDiffView(th),
+		commits:  NewAsyncValue[[]Commit](w),
+		diff:     NewAsyncValue[diffResult](w),
+		search:   NewAsyncValue[[]Commit](w),
+		colors:   NewAsyncValue[Colors](w),
 	}
 	return ui
 }
@@ -53,63 +53,42 @@ func NewUI(th *Theme, dir string) *UI {
 func (ui *UI) Run(w *app.Window) error {
 	var ops op.Ops
 
-	// Load initial commits in background.
 	go func() {
 		commits, err := LoadCommits(ui.Dir)
 		if err != nil {
 			return
 		}
-		ui.commitsCh <- commits
-		w.Invalidate()
-	}()
-
-	events := make(chan event.Event)
-	acks := make(chan struct{})
-
-	go func() {
-		for {
-			ev := w.Event()
-			events <- ev
-			<-acks
-			if _, ok := ev.(app.DestroyEvent); ok {
-				return
-			}
-		}
+		ui.commits.Set(commits)
 	}()
 
 	for {
-		select {
-		case commits := <-ui.commitsCh:
+		ev := w.Event()
+
+		for commits := range ui.commits.Changes() {
 			ui.Commits.SetCommits(commits)
 			ui.loadSelectedDiff()
-
-		case result := <-ui.diffCh:
+		}
+		for result := range ui.diff.Changes() {
 			if result.hash == ui.lastCommit {
 				ui.DiffView.SetDiff(result.diff, ui.Theme)
 			}
-			w.Invalidate()
-
-		case colors := <-ui.colorsCh:
+		}
+		for colors := range ui.colors.Changes() {
 			ui.Theme.SetColors(colors)
 			ui.DiffView.Restyle(ui.Theme)
-			w.Invalidate()
-
-		case results := <-ui.searchCh:
+		}
+		for results := range ui.search.Changes() {
 			ui.Commits.UpdateFilter(results)
 			ui.loadSelectedDiff()
-			w.Invalidate()
+		}
 
-		case e := <-events:
-			switch e := e.(type) {
-			case app.FrameEvent:
-				gtx := app.NewContext(&ops, e)
-				ui.Layout(gtx)
-				e.Frame(gtx.Ops)
-			case app.DestroyEvent:
-				acks <- struct{}{}
-				return e.Err
-			}
-			acks <- struct{}{}
+		switch e := ev.(type) {
+		case app.FrameEvent:
+			gtx := app.NewContext(&ops, e)
+			ui.Layout(gtx)
+			e.Frame(gtx.Ops)
+		case app.DestroyEvent:
+			return e.Err
 		}
 	}
 }
@@ -130,7 +109,7 @@ func (ui *UI) loadSelectedDiff() {
 		if err != nil {
 			diff = "Error loading diff: " + err.Error()
 		}
-		ui.diffCh <- diffResult{hash: hash, diff: diff}
+		ui.diff.Set(diffResult{hash: hash, diff: diff})
 	}()
 }
 
@@ -193,7 +172,7 @@ func (ui *UI) Layout(gtx layout.Context) {
 				if err != nil {
 					return
 				}
-				ui.searchCh <- results
+				ui.search.Set(results)
 			}()
 		}
 	}

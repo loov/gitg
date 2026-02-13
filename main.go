@@ -48,22 +48,6 @@ func main() {
 	}
 
 	th := NewTheme(mth, colors)
-	ui := NewUI(th, *dir)
-
-	go func() {
-		ctx := context.Background()
-		events, _, err := dark.WatchDarkMode(ctx)
-		if err != nil {
-			return
-		}
-		for isDark := range events {
-			if isDark {
-				ui.colorsCh <- DarkColors()
-			} else {
-				ui.colorsCh <- LightColors()
-			}
-		}
-	}()
 
 	go func() {
 		w := new(app.Window)
@@ -71,6 +55,24 @@ func main() {
 			app.Title("gitg"),
 			app.Size(unit.Dp(1200), unit.Dp(800)),
 		)
+
+		ui := NewUI(th, *dir, w)
+
+		go func() {
+			ctx := context.Background()
+			events, _, err := dark.WatchDarkMode(ctx)
+			if err != nil {
+				return
+			}
+			for isDark := range events {
+				if isDark {
+					ui.colors.Set(DarkColors())
+				} else {
+					ui.colors.Set(LightColors())
+				}
+			}
+		}()
+
 		if err := ui.Run(w); err != nil {
 			log.Fatal(err)
 		}
