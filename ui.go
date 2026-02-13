@@ -10,6 +10,8 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+
+	"loov.dev/gitg/async"
 )
 
 // UI is the top-level application state.
@@ -22,11 +24,11 @@ type UI struct {
 	focusDiff  bool
 	lastCommit string
 
-	// Background loading via AsyncValues.
-	commits *AsyncValue[[]Commit]
-	diff    *AsyncValue[diffResult]
-	search  *AsyncRequest[string, []Commit]
-	colors  *AsyncValue[Colors]
+	// Background loading.
+	commits *async.Value[[]Commit]
+	diff    *async.Value[diffResult]
+	search  *async.Request[[]Commit]
+	colors  *async.Value[Colors]
 
 	lastQuery string
 }
@@ -43,12 +45,10 @@ func NewUI(th *Theme, dir string, w *app.Window) *UI {
 		Dir:      dir,
 		Commits:  NewCommitList(th),
 		DiffView: NewDiffView(th),
-		commits:  NewAsyncValue[[]Commit](w),
-		diff:     NewAsyncValue[diffResult](w),
-		search: NewAsyncRequest(w, func(ctx context.Context, query string) ([]Commit, error) {
-			return SearchCommits(ctx, dir, query)
-		}),
-		colors: NewAsyncValue[Colors](w),
+		commits:  async.NewValue[[]Commit](w),
+		diff:     async.NewValue[diffResult](w),
+		search:   async.NewRequest[[]Commit](w),
+		colors:   async.NewValue[Colors](w),
 	}
 	return ui
 }
@@ -81,7 +81,10 @@ func (ui *UI) Run(w *app.Window) error {
 			ui.Theme.SetColors(colors)
 			ui.DiffView.Restyle(ui.Theme)
 		}
-		for results := range ui.search.Changes() {
+		for results, err := range ui.search.Changes() {
+			if err != nil {
+				continue
+			}
 			ui.Commits.UpdateFilter(results)
 			ui.loadSelectedDiff()
 		}
@@ -170,7 +173,10 @@ func (ui *UI) Layout(gtx layout.Context) {
 				ui.Commits.List.Selected = 0
 			}
 		} else {
-			ui.search.Request(query)
+			dir := ui.Dir
+			ui.search.Do(func(ctx context.Context) ([]Commit, error) {
+				return SearchCommits(ctx, dir, query)
+			})
 		}
 	}
 
