@@ -172,37 +172,50 @@ func (s *Splitter) Layout(gtx layout.Context, barColor color.NRGBA, first, secon
 		}
 	}
 
+	// Compute panel and bar sizes.
+	var firstSize, secondSize image.Point
+	var barRect image.Rectangle
 	if s.Axis == layout.Vertical {
 		firstH := int(s.Ratio*float32(size.Y)) - barPx/2
 		secondH := size.Y - firstH - barPx
-
-		layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Exact(image.Pt(size.X, firstH))
-				return first(gtx)
-			}),
-			layout.Rigid(HorizontalLine{Height: unit.Dp(float32(barPx) / gtx.Metric.PxPerDp), Color: barColor}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Exact(image.Pt(size.X, secondH))
-				return second(gtx)
-			}),
-		)
+		firstSize = image.Pt(size.X, firstH)
+		secondSize = image.Pt(size.X, secondH)
+		barRect = image.Rect(0, firstH, size.X, firstH+barPx)
 	} else {
 		firstW := int(s.Ratio*float32(size.X)) - barPx/2
 		secondW := size.X - firstW - barPx
-
-		layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Exact(image.Pt(firstW, size.Y))
-				return first(gtx)
-			}),
-			layout.Rigid(VerticalLine{Width: unit.Dp(float32(barPx) / gtx.Metric.PxPerDp), Color: barColor}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Exact(image.Pt(secondW, size.Y))
-				return second(gtx)
-			}),
-		)
+		firstSize = image.Pt(firstW, size.Y)
+		secondSize = image.Pt(secondW, size.Y)
+		barRect = image.Rect(firstW, 0, firstW+barPx, size.Y)
 	}
+
+	// Set resize cursor over the bar area.
+	barStack := clip.Rect(barRect).Push(gtx.Ops)
+	cursor := pointer.CursorRowResize
+	if s.Axis == layout.Horizontal {
+		cursor = pointer.CursorColResize
+	}
+	cursor.Add(gtx.Ops)
+	barStack.Pop()
+
+	// Layout panels and bar.
+	barDp := unit.Dp(float32(barPx) / gtx.Metric.PxPerDp)
+	layout.Flex{Axis: s.Axis}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(firstSize)
+			return first(gtx)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if s.Axis == layout.Vertical {
+				return HorizontalLine{Height: barDp, Color: barColor}.Layout(gtx)
+			}
+			return VerticalLine{Width: barDp, Color: barColor}.Layout(gtx)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(secondSize)
+			return second(gtx)
+		}),
+	)
 
 	return layout.Dimensions{Size: size}
 }
