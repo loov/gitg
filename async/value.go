@@ -13,7 +13,7 @@ type Value[T any] struct {
 	w       *app.Window
 	mu      sync.Mutex
 	value   T
-	seen    map[any]struct{}
+	seen    tags
 	pending int
 	loaded  bool
 }
@@ -28,7 +28,7 @@ func (v *Value[T]) Set(val T) {
 	v.mu.Lock()
 	v.value = val
 	v.loaded = true
-	clear(v.seen)
+	v.seen.clear()
 	v.mu.Unlock()
 	v.w.Invalidate()
 }
@@ -46,7 +46,7 @@ func (v *Value[T]) Go(fn func() T) {
 		v.value = val
 		v.loaded = true
 		v.pending--
-		clear(v.seen)
+		v.seen.clear()
 		v.mu.Unlock()
 		v.w.Invalidate()
 	}()
@@ -69,21 +69,17 @@ func (v *Value[T]) Activity() Activity {
 // Changes returns an iterator that yields the current value if tag
 // has not yet seen it. Multiple listeners can use different tags to
 // independently track changes.
-func (v *Value[T]) Changes(tag any) iter.Seq[T] {
+func (v *Value[T]) Changes(tag Tag) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		v.mu.Lock()
 		if !v.loaded {
 			v.mu.Unlock()
 			return
 		}
-		if _, ok := v.seen[tag]; ok {
+		if !v.seen.include(tag) {
 			v.mu.Unlock()
 			return
 		}
-		if v.seen == nil {
-			v.seen = map[any]struct{}{}
-		}
-		v.seen[tag] = struct{}{}
 		val := v.value
 		v.mu.Unlock()
 		yield(val)
