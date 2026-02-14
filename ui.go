@@ -65,21 +65,21 @@ func (ui *UI) Run(w *app.Window) error {
 	for {
 		ev := w.Event()
 
-		for commits := range ui.commits.Changes() {
+		for commits := range ui.commits.Changes(ui) {
 			ui.Commits.SetCommits(commits)
 			ui.loadSelectedDiff()
 		}
-		for diff, err := range ui.diff.Changes() {
+		for diff, err := range ui.diff.Changes(ui) {
 			if err != nil {
 				diff = "Error loading diff: " + err.Error()
 			}
 			ui.DiffView.SetDiff(diff, ui.Theme)
 		}
-		for colors := range ui.colors.Changes() {
+		for colors := range ui.colors.Changes(ui) {
 			ui.Theme.SetColors(colors)
 			ui.DiffView.Restyle(ui.Theme)
 		}
-		for results, err := range ui.search.Changes() {
+		for results, err := range ui.search.Changes(ui) {
 			if err != nil {
 				continue
 			}

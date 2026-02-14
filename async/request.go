@@ -18,7 +18,7 @@ type Request[Out any] struct {
 	seq     uint64
 	result  Out
 	err     error
-	changed bool
+	seen    map[any]struct{}
 	pending bool
 	loaded  bool
 }
@@ -57,7 +57,7 @@ func (r *Request[Out]) Go(fn func(context.Context) (Out, error)) {
 		r.loaded = true
 		r.result = out
 		r.err = err
-		r.changed = true
+		clear(r.seen)
 		r.w.Invalidate()
 	}()
 }
@@ -76,17 +76,25 @@ func (r *Request[Out]) Activity() Activity {
 	return a
 }
 
-// Changes returns an iterator that yields 0 or 1 results.
-// If a result has arrived since the last call, it yields the result and error.
-func (r *Request[Out]) Changes() iter.Seq2[Out, error] {
+// Changes returns an iterator that yields the current result if tag
+// has not yet seen it. Multiple listeners can use different tags to
+// independently track changes.
+func (r *Request[Out]) Changes(tag any) iter.Seq2[Out, error] {
 	return func(yield func(Out, error) bool) {
 		r.mu.Lock()
-		if !r.changed {
+		if !r.loaded {
 			r.mu.Unlock()
 			return
 		}
+		if _, ok := r.seen[tag]; ok {
+			r.mu.Unlock()
+			return
+		}
+		if r.seen == nil {
+			r.seen = map[any]struct{}{}
+		}
+		r.seen[tag] = struct{}{}
 		val, err := r.result, r.err
-		r.changed = false
 		r.mu.Unlock()
 		yield(val, err)
 	}
